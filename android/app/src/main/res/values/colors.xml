@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- --brand-dark from data.md §2 / globals.css -->
+    <!-- brand-dark token from data.md section 2 (globals.css) -->
     <color name="brand_dark">#18181D</color>
     <color name="ic_launcher_background">#18181D</color>
 </resources>
