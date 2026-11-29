@@ -1,6 +1,7 @@
 // Runs INSIDE the app container (piped to `node -` by deploy/backup.sh).
 // Next's standalone output keeps better-sqlite3 only under node_modules/.pnpm/, so a plain
 // require("better-sqlite3") fails there; locate the package explicitly.
+/* eslint-disable @typescript-eslint/no-require-imports -- plain CommonJS script run by `node -`, not app code */
 const fs = require("node:fs");
 const path = require("node:path");
 const root = process.env.APP_ROOT || "/app";
