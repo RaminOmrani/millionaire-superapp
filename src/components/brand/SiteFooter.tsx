@@ -20,6 +20,7 @@ export function SiteFooter() {
             <Link href="/#products" className="text-fg-muted hover:text-fg">محصولات</Link>
             <Link href="/about" className="text-fg-muted hover:text-fg">درباره ما</Link>
             <Link href="/consult" className="text-fg-muted hover:text-fg">درخواست مشاوره</Link>
+            <Link href="/install" className="text-fg-muted hover:text-fg">نصب اپ</Link>
           </nav>
         </div>
 

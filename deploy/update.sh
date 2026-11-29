@@ -18,3 +18,5 @@ for _ in $(seq 1 30); do
 done
 echo "app → HTTP ${code:-000}"
 [ "${code:-000}" = "200" ] || { echo "⚠ app is not answering yet — check: $COMPOSE logs --tail 50 app"; exit 1; }
+# Android APK from the GitHub Release → data volume (served at /download/android). Never fails the deploy.
+bash deploy/fetch-apk.sh || echo "⚠ APK was not updated (see the message above) — the site keeps the previous file, if any"

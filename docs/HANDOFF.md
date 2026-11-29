@@ -57,7 +57,7 @@ Two faces from the same code:
   tell him to rotate them (this already happened once with `SESSION_SECRET` — see ROADMAP §4).
 - Every reply ends with a 3-line overview (done / remaining / next) and reminds him of ROADMAP §1/§4.
 
-## 3. Current state (2026-11-11)
+## 3. Current state (2026-11-29)
 
 - **Live:** https://app.softmiliac.com (HTTPS via certbot), admin at `/admin`.
 - **Git:** `main` is the stable, complete branch (PR #1 merged everything on 2026-11-08). Work happens
@@ -72,6 +72,10 @@ Two faces from the same code:
   action, short intro above the hub actions, fixed top banner + sliding middle banner (house slides per
   surface), admin-editable «باشگاه مشتریان» band, repaired PWA/apple icons + `favicon-32.png`,
   white service icons in dark mode.
+  Android (2026-11-29): `/install` page (APK download, Chrome install, iPhone Safari steps, static QR), APK route
+  `/download/android`, `/.well-known/assetlinks.json`, `deploy/fetch-apk.sh`; TWA wrapper in `android/` built and
+  signed by `.github/workflows/android.yml`. **Not live yet:** the two keystore secrets are not set in GitHub, so no
+  APK has been built — until then the APK button shows locked «به‌زودی» (ROADMAP §4).
 - **Not done / waiting:** see `docs/ROADMAP.md`.
 
 ## 4. Production / infrastructure
@@ -84,9 +88,11 @@ Two faces from the same code:
 | app port | container 3000 → host `127.0.0.1:3100` (`APP_PORT=3100`; host port 3000 is another site) |
 | reverse proxy | the VPS's existing **nginx** (other vhosts: support.softmiliac.com, clinic, telkap, aiassist) — vhost file `deploy/nginx-app.softmiliac.com.conf`, TLS by `certbot --nginx` |
 | neighbours | container `millionaire-support` on 127.0.0.1:4000 (support site, separate repo) — don't touch |
-| data | Docker volume `app-data` → `/app/data/app.db` (SQLite, WAL) + `/app/data/uploads/banners/*` |
+| data | Docker volume `app-data` → `/app/data/app.db` (SQLite, WAL) + `/app/data/uploads/banners/*` + `/app/data/downloads/millionaire.apk` (re-downloadable, not backed up) |
 | update | on the VPS: `cd ~/millionaire-superapp && git pull && bash deploy/update.sh` (backs up first, rebuilds, prints HTTP status) |
 | backup | `deploy/backup.sh` → `~/superapp-backups/` (keeps 14), pipes `deploy/sqlite-backup.cjs` into `node -` inside the container (standalone output keeps `better-sqlite3` only under `node_modules/.pnpm/`, so a bare `require` fails — fixed 2026-11-12; before that no backup had ever succeeded). Cron line is in the script header; **not yet installed** (ROADMAP §4) |
+| Android APK | CI publishes `millionaire.apk` to GitHub Release `android-latest`; `deploy/update.sh` then runs `deploy/fetch-apk.sh` (non-fatal), which downloads it, checks the `PK` magic and size, and copies it into the volume at `/app/data/downloads/millionaire.apk` (owner `nextjs:nodejs`). Served by the app at `/download/android`. Run it alone with `bash deploy/fetch-apk.sh`; a missing release prints a message and exits 0 |
+| Android signing | release keystore (PKCS12, alias `millionaire`) **lives only with Ramin + in GitHub Actions secrets** `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` — never in the repo or on the VPS. **Losing it = the installed/store app can never be updated** (a new key means a new app). Its public SHA-256 is in `src/content/android.ts` and `/.well-known/assetlinks.json` |
 | deploy key | an SSH key exists at `~/.ssh/superapp` on the VPS, intended for when the repo goes private again |
 | bundled Caddy | `docker-compose.yml` + `Caddyfile` are only for a clean host with free 80/443 — not used in prod |
 
@@ -110,22 +116,27 @@ data.md ──(hand transcription)──▶ src/content/products.ts, holding.ts 
 
 - `src/content/` — `products.ts` (types + 5 products, `AI_TEASER`), `holding.ts` (company facts,
   socials, logos), `resolve.ts`, `banners.ts` (`getTopBanners` fixed / `getMiddleBanners` slider, house fallbacks, themes),
-  `search-index.ts` (launcher search), `labels.ts`.
+  `search-index.ts` (launcher search), `labels.ts`, `android.ts` (package name, cert SHA-256, APK name/URLs, TWA start URL).
 - `src/db/` — `schema.ts` tables: `consult_requests`, `product_content`, `settings`,
   `login_attempts`, `banners`. `client.ts` opens SQLite lazily and **applies `drizzle/` migrations on
   first open**; `src/instrumentation.ts` opens it at server start.
 - `src/lib/` — `auth.ts` (admin credentials, scrypt), `session.ts` (iron-session), `rate-limit.ts`
   (login + consult form), `validation.ts` (zod), `persian-digits.ts`, `format.ts`, `mail.ts`
   (nodemailer, optional), `uploads.ts` (banner images; raster only, magic bytes, 1.5 MB),
-  `local-store.ts` (per-device localStorage via `useSyncExternalStore`), `search.ts`.
+  `local-store.ts` (per-device localStorage via `useSyncExternalStore`), `search.ts`, `apk.ts` (`apkPath()` /
+  `apkInfo()` → size + mtime of `<data dir>/downloads/millionaire.apk` or null).
 - `src/proxy.ts` — Next 16 "proxy" (ex-middleware) guarding `/admin/*` and `/api/admin/*`.
 - `src/app/(site)/` — public pages: `/`, `/[product]`, `/consult` (+ `actions.ts` Server Action),
-  `/about`, `/offline`, branded 404. `src/app/admin/` — dashboard (requests), `products`, `banners`,
+  `/about`, `/install` (APK / Chrome / iPhone install guide + QR `public/install-qr.svg`), `/offline`, branded 404. `src/app/admin/` — dashboard (requests), `products`, `banners`,
   `stats`, `settings`, `login`, `requests/[id]`; server actions in `actions.ts`, `banner-actions.ts`.
 - `src/app/api/` — `admin/export` (CSV), `news` (titled live banners for the side menu, `no-store`).
-  `src/app/media/banners/[file]` serves uploads. `sitemap.ts`, `robots.ts`, `manifest.ts`.
+  `src/app/media/banners/[file]` serves uploads; `src/app/download/android` streams the APK (GET/HEAD, 404 when
+  absent); `src/app/.well-known/assetlinks.json` (Digital Asset Links). `sitemap.ts`, `robots.ts`, `manifest.ts`.
+- `android/` + `.github/workflows/android.yml` — the Trusted Web Activity wrapper and its signed build (`com.softmiliac.app`,
+  start URL `https://app.softmiliac.com/?app=1&source=twa`).
 - `src/components/brand/` — Launcher (search + icon grid), BannerCarousel, AppTabBar, SideMenu,
-  HeaderShell/SiteHeader/SiteFooter, HoldingLogo, ServiceIcon, SocialLinks, InstallPrompt,
+  HeaderShell/SiteHeader/SiteFooter, HoldingLogo, ServiceIcon, SocialLinks, InstallPrompt (stores Chrome's deferred
+  prompt on `window.__installPrompt`), ChromeInstall (uses it on `/install`),
   MobileCtaBar, HeroVisual, ServiceWorker. `product/` — ProductGrid, ProductTile, ActionCard,
   PricingPlans (shared plan cards), ConsultForm, RecordVisit. `admin/` — forms/editors. `ui/` — Field, MapButton, ThemeToggle.
 - `public/brand/<product>/*.svg` logo packs (which file where: `data.md` §2), `public/brand/icons/`
@@ -197,6 +208,7 @@ pnpm lint && pnpm typecheck && pnpm build   # must all pass before any push
 | hub | Inline «اطلاعات و جزئیات» replaced by a features & tiers page per product (`/[product]/features`, key `details` kept for DB rows); short intro above «دسترسی‌ها»; new «ویدیوهای آموزشی» action (millionaire → Aparat channel, menuclub locked until its link is given) | Ramin + designer, 2026-11-11 |
 | icons | Service icons (support / consult / about) white in dark mode, brand red in light; PWA 192/180 PNGs re-made from icon-512 (old ones were broken), `favicon-32.png` added (SW `VERSION` v2) | designer feedback, 2026-11-11 |
 | landing | «باشگاه مشتریان» band after the products grid (both modes): all copy from `/admin/settings` (settings keys `club_title` / `club_text` / `club_href`, no migration); empty text = hidden; link only http(s) or internal `/path` | designer suggestion, 2026-11-11 |
+| android | Android app = TWA over the live site (no separate codebase), package `com.softmiliac.app`, label «میلیونر»; APK built and signed in GitHub Actions, published to Release `android-latest`, then **served from our own server** (`/download/android`) because GitHub is unreliable in Iran; keystore only with Ramin + GitHub secrets; store badges (Cafe Bazaar / Myket) stay a locked «به‌زودی» line until the listings exist | Ramin («هر دو رو انجام بده، صفحه نصب و APK»), 2026-11-29 |
 
 ## 9. Next steps for whoever continues
 

@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
-import { ArrowUpLeft, Bell, Download, Home, Info, LayoutGrid, LifeBuoy, Mail, Menu, MessageSquareText, Phone, Share, X } from "lucide-react";
+import { ArrowUpLeft, Bell, Download, Home, Info, LayoutGrid, LifeBuoy, Mail, Menu, MessageSquareText, Phone, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HoldingLogoClient } from "@/components/brand/HoldingLogoClient";
 import { SocialLinks } from "@/components/brand/SocialLinks";
@@ -39,8 +39,8 @@ const noopSubscribe = () => () => {};
 export function SideMenu({ className }: { className?: string }) {
   const [open, setOpen] = useState(false);
   const [news, setNews] = useState<NewsItem[]>([]);
-  const [iosHint, setIosHint] = useState(false);
   const pathname = usePathname();
+  const router = useRouter();
   const panel = useRef<HTMLDivElement>(null);
   const seenAt = useNewsSeenAt();
   const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
@@ -83,8 +83,11 @@ export function SideMenu({ className }: { className?: string }) {
     if (w.__installPrompt) {
       await w.__installPrompt.prompt();
       w.__installPrompt = undefined;
+      window.dispatchEvent(new Event("install-prompt-change"));
     } else {
-      setIosHint(true);
+      // No native prompt (iPhone, other browsers, already dismissed): the install page explains every route.
+      close();
+      router.push("/install");
     }
   }
 
@@ -188,11 +191,6 @@ export function SideMenu({ className }: { className?: string }) {
               <Download className="size-5 text-fg-muted" aria-hidden />
               نصب اپ روی گوشی
             </button>
-            {iosHint && (
-              <p className="mt-2 text-xs leading-6 text-fg-muted">
-                در مرورگر دکمه‌ی <Share className="inline size-3.5 align-[-2px]" aria-label="اشتراک‌گذاری" /> را بزنید و «Add to Home Screen» را انتخاب کنید.
-              </p>
-            )}
           </div>
         )}
 

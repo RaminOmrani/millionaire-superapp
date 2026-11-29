@@ -24,7 +24,7 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/admin") || url.pathname.startsWith("/api")) return;
+  if (/^\/(admin|api|download|\.well-known)(\/|$)/.test(url.pathname)) return;
 
   if (req.mode === "navigate") {
     event.respondWith(fetch(req).catch(() => caches.match("/offline")));

@@ -35,14 +35,20 @@ src/
     (site)/page.tsx            landing — product grid
     (site)/[product]/page.tsx  product hub — 5 action cards
     (site)/consult/page.tsx    consultation form + contact
+    (site)/install/page.tsx    «نصب اپلیکیشن میلیونر»: APK download, Chrome install, iPhone steps, QR
+    .well-known/assetlinks.json/route.ts   Digital Asset Links for the Android TWA
+    download/android/route.ts  streams <data dir>/downloads/millionaire.apk (404 until fetched)
     admin/...                  protected admin panel
     api/...                    only if a route handler is unavoidable
   components/                  ui/ (primitives), brand/, product/, admin/
   content/products.ts          typed content parsed from data.md — single source of truth
+  content/android.ts           Android facts: package, cert SHA-256, APK name/URLs (lib/apk.ts = fs side)
   db/                          drizzle schema + client
   lib/                         utils, validation (zod), persian-digits
 public/brand/<product>/        SVG logo pack (which file to use where: data.md §2)
 public/fonts/
+public/install-qr.svg          static QR → https://app.softmiliac.com/install (generated once, no QR dependency)
+android/                       Trusted Web Activity wrapper (built + signed by .github/workflows/android.yml)
 docs/reference/                site screenshots (design inspiration only)
 ```
 - Product content lives in `src/content/products.ts` as a typed array. Each product has
@@ -69,7 +75,16 @@ docs/reference/                site screenshots (design inspiration only)
   («اخیراً» row under the search), news-seen marker. Never store anything shared or important there.
 - Launcher icon badges come only from the admin (`product_content.badge`); no default badges.
 - `public/sw.js`: network-first for pages (never serves stale content), cache-first for fonts/brand/_next/static,
-  `/offline` fallback. Bump `VERSION` when changing precached files.
+  `/offline` fallback; `/admin`, `/api`, `/download`, `/.well-known` bypass it. Bump `VERSION` when changing precached files.
+- Android app = a Trusted Web Activity (`android/`, package `com.softmiliac.app`, label «میلیونر»,
+  start URL `https://app.softmiliac.com/?app=1&source=twa`). `.github/workflows/android.yml` signs it with the
+  keystore from GitHub secrets `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` (alias `millionaire`) and
+  publishes `millionaire.apk` to the Release tag `android-latest`. The keystore is never in the repo; only its public
+  SHA-256 is (`content/android.ts`), served by `/.well-known/assetlinks.json`. The VPS pulls the APK into
+  `<data dir>/downloads/` with `deploy/fetch-apk.sh` (run by `deploy/update.sh`, non-fatal) and the site serves it at
+  `/download/android` (users are in Iran: GitHub downloads are unreliable). `/install` shows the APK button with size and
+  date only when the file exists (otherwise locked «به‌زودی»); Cafe Bazaar / Myket stay a locked line until published.
+  SideMenu «نصب اپ روی گوشی» uses the native prompt when Chrome offered one, else opens `/install`.
 - Support action for every product is a plain link to `https://support.softmiliac.com` (no query param —
   the user picks the company and section on the support site itself; decided by Ramin).
 - Consultation form: Server Action → zod validation → insert into `consult_requests` → success state.
@@ -97,6 +112,6 @@ docs/reference/                site screenshots (design inspiration only)
   keep the item locked and continue.
 - Every reply to Ramin ends with a 3-line progress overview: done / remaining / next, and reminds him of the
   open items in `docs/ROADMAP.md` §1 (locked data) and §4 (infrastructure) when relevant.
-- Never commit `.env`, `data/*.db`, `data/uploads/`, or `node_modules` (the repo is public — no secrets anywhere).
+- Never commit `.env`, `data/*.db`, `data/uploads/`, `data/downloads/`, any keystore (`*.jks`, `*.keystore`), or `node_modules` (the repo is public — no secrets anywhere).
 - Handoff: `docs/HANDOFF.md` is the project memory for the next agent. Update its §3 (state) and §8 (decisions)
   plus `docs/ROADMAP.md` in the same commit whenever a step changes them. `AGENTS.md` points other tools here.

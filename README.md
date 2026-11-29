@@ -34,6 +34,9 @@ Migrations are applied automatically when the app opens `DATABASE_PATH` (default
 | `/[product]` | Product hub — 5 action cards (locked ones stay visible) |
 | `/consult` | Consultation form (Server Action → zod → SQLite) |
 | `/about` | Holding info (locked fields shown as «به‌زودی») |
+| `/install` | Install guide: APK download (size + date, locked until the file exists), Chrome install, iPhone steps, QR |
+| `/download/android` | Streams the signed APK from `<data dir>/downloads/millionaire.apk` (404 until `deploy/fetch-apk.sh` ran) |
+| `/.well-known/assetlinks.json` | Digital Asset Links for the Android TWA (`com.softmiliac.app`) |
 | `/admin` | Requests: search, filters, pagination, bulk status, CSV export (`/api/admin/export`) |
 | `/admin/products` | Content management: status, description, features, per-action links, pricing plans |
 | `/admin/banners` | Promo banners: text or image, top/middle slot, web/app/both, date window, live preview |
@@ -56,6 +59,10 @@ docker compose -f docker-compose.external-proxy.yml up -d --build    # app on 12
 # every update
 cd ~/millionaire-superapp && git pull && bash deploy/update.sh       # backs up, rebuilds, prints HTTP status
 ```
+
+Android APK: CI (`.github/workflows/android.yml`, needs secrets `ANDROID_KEYSTORE_BASE64` + `ANDROID_KEYSTORE_PASSWORD`)
+publishes it to the GitHub Release `android-latest`; `deploy/update.sh` then runs `deploy/fetch-apk.sh`, which copies it into
+the data volume so the site serves it at `/download/android`.
 
 Backups: `deploy/backup.sh` (SQLite + uploaded banners → `~/superapp-backups`, keeps 14; cron line in its header).
 The admin cookie is `Secure`, so `/admin` login only works over HTTPS.
