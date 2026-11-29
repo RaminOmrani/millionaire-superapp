@@ -22,6 +22,12 @@ function snoozed(): boolean {
   }
 }
 
+/** Forget the shared deferred prompt and tell ChromeInstall / SideMenu (they subscribe to this event). */
+export function clearStoredPrompt() {
+  (window as unknown as { __installPrompt?: Event }).__installPrompt = undefined;
+  window.dispatchEvent(new Event("install-prompt-change"));
+}
+
 /**
  * «Install the app» card for phone visitors on the website.
  * Android/Chromium: uses the native install prompt. iOS Safari: explains Share → Add to Home Screen.
@@ -41,8 +47,20 @@ export function InstallPrompt() {
       setDeferred(e as BeforeInstallPromptEvent);
       setMode("native");
     };
+    // Once installed the stored prompt is spent: drop it so no other install button reuses it.
+    const onInstalled = () => {
+      clearStoredPrompt();
+      setDeferred(null);
+      setMode("none");
+    };
     window.addEventListener("beforeinstallprompt", onPrompt);
-    if (quiet) return () => window.removeEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    if (quiet) {
+      return () => {
+        window.removeEventListener("beforeinstallprompt", onPrompt);
+        window.removeEventListener("appinstalled", onInstalled);
+      };
+    }
 
     const ua = navigator.userAgent;
     const isIos = /iPhone|iPad|iPod/.test(ua) && !/CriOS|FxiOS/.test(ua);
@@ -51,6 +69,7 @@ export function InstallPrompt() {
 
     return () => {
       window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
       if (t) clearTimeout(t);
     };
   }, []);
@@ -68,10 +87,17 @@ export function InstallPrompt() {
 
   async function install() {
     if (!deferred) return;
-    await deferred.prompt();
-    await deferred.userChoice.catch(() => undefined);
-    setDeferred(null);
-    setMode("none");
+    try {
+      await deferred.prompt();
+      await deferred.userChoice.catch(() => undefined);
+    } catch {
+      /* prompt already used elsewhere */
+    } finally {
+      // A deferred prompt works only once: clear the shared copy too (ChromeInstall, SideMenu).
+      clearStoredPrompt();
+      setDeferred(null);
+      setMode("none");
+    }
   }
 
   return (

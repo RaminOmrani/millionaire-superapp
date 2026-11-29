@@ -15,16 +15,19 @@ tmp="$(mktemp -t millionaire-apk.XXXXXX)"
 trap 'rm -f "$tmp"' EXIT
 
 echo "→ downloading $URL"
-code="$(curl -fsSL --connect-timeout 20 --max-time 600 --retry 3 --retry-delay 5 \
-  -o "$tmp" -w '%{http_code}' "$URL" || true)"
+# Keep curl's exit status: a transfer cut off midway (exit 18) or a timeout (exit 28) still reports HTTP 200.
+# -R keeps the release asset's Last-Modified as the file time (shown as «به‌روزرسانی» on /install).
+rc=0
+code="$(curl -fsSL -R --connect-timeout 20 --max-time 600 --retry 3 --retry-delay 5 \
+  -o "$tmp" -w '%{http_code}' "$URL")" || rc=$?
 
 if [ "$code" = "404" ]; then
   echo "ℹ فایل APK هنوز در GitHub Release منتشر نشده (android-latest). اول workflow اندروید را اجرا کنید."
   echo "ℹ The APK release (android-latest) does not exist yet — run the Android workflow first. Nothing changed."
   exit 0
 fi
-if [ "$code" != "200" ]; then
-  echo "✗ download failed (HTTP ${code:-000}) — the site keeps serving the previous APK, if any." >&2
+if [ "$rc" -ne 0 ] || [ "$code" != "200" ]; then
+  echo "✗ download failed (HTTP ${code:-000}, curl exit $rc) — the site keeps serving the previous APK, if any." >&2
   exit 1
 fi
 
@@ -33,6 +36,30 @@ magic="$(head -c 2 "$tmp")"
 if [ "$magic" != "PK" ] || [ "$size" -le "$MIN_BYTES" ]; then
   echo "✗ downloaded file is not a valid APK (magic='$magic', ${size} bytes) — not installed." >&2
   exit 1
+fi
+
+# Structural check: a truncated zip has no central directory, so this fails even when the first bytes look right.
+if command -v python3 >/dev/null 2>&1; then
+  if ! python3 -I -c 'import sys, zipfile; sys.exit(1 if zipfile.ZipFile(sys.argv[1]).testzip() else 0)' "$tmp" 2>/dev/null; then
+    echo "✗ downloaded APK is a broken zip (incomplete download?) — not installed." >&2
+    exit 1
+  fi
+elif command -v unzip >/dev/null 2>&1; then
+  if ! unzip -tq "$tmp" >/dev/null 2>&1; then
+    echo "✗ downloaded APK is a broken zip (incomplete download?) — not installed." >&2
+    exit 1
+  fi
+else
+  echo "✗ neither python3 nor unzip is installed, so the APK cannot be checked — not installed." >&2
+  exit 1
+fi
+
+# Same file as the one already served? Then leave it (and its date) alone.
+new_sum="$(sha256sum "$tmp" | cut -d' ' -f1)"
+cur_sum="$($COMPOSE exec -T app sh -c "sha256sum $DEST 2>/dev/null | cut -d' ' -f1" || true)"
+if [ -n "$cur_sum" ] && [ "$cur_sum" = "$new_sum" ]; then
+  echo "✓ APK already up to date: $DEST"
+  exit 0
 fi
 
 # The image runs as nextjs:nodejs (uid/gid 1001, see Dockerfile); create the folder as root once.

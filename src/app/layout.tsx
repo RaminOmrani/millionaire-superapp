@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { ANDROID_PACKAGE } from "@/content/android";
 import { holding } from "@/content/holding";
 import { ServiceWorker } from "@/components/brand/ServiceWorker";
 
@@ -40,7 +41,9 @@ export const viewport: Viewport = {
 // Runs before paint: restores the saved theme and detects the installed app (PWA standalone),
 // so web/app layout differences are pure CSS with no flash and no hydration mismatch.
 // `?app=1` forces app mode for the session (testing on a desktop browser); `?app=0` clears it.
-const bootInit = `(function(){var d=document.documentElement;try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark"){d.dataset.theme=t}}catch(e){}try{var q=new URLSearchParams(location.search).get("app");if(q==="1")sessionStorage.setItem("app","1");if(q==="0")sessionStorage.removeItem("app");var sa=window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true;if(sa||sessionStorage.getItem("app")==="1"){d.dataset.app="1"}}catch(e){}})();`;
+// The Android app (TWA) opens its launcher URL with `?app=1`, but App Links open the tapped URL as-is; the TWA then
+// sets document.referrer to `android-app://com.softmiliac.app`, which also switches on app mode for the session.
+const bootInit = `(function(){var d=document.documentElement;try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark"){d.dataset.theme=t}}catch(e){}try{var q=new URLSearchParams(location.search).get("app");if(q==="1"||document.referrer.indexOf("android-app://${ANDROID_PACKAGE}")===0)sessionStorage.setItem("app","1");if(q==="0")sessionStorage.removeItem("app");var sa=window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true;if(sa||sessionStorage.getItem("app")==="1"){d.dataset.app="1"}}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

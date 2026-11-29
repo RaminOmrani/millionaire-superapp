@@ -27,6 +27,10 @@ cd android
 gradle :app:assembleDebug
 ```
 
+Without the signing secrets CI uploads `debug-apk-test-only`: it is signed with the throwaway debug key
+under the same package name, so it shows a URL bar (the debug certificate is not in assetlinks.json) and
+Android refuses to update it to the release APK. Testers must uninstall it before installing `millionaire.apk`.
+
 ## Signing
 
 The keystore is a secret and never enters this repository (`*.jks`, `*.keystore` are ignored).

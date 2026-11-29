@@ -11,8 +11,9 @@ on:
       - ".github/workflows/android.yml"
   workflow_dispatch:
 
+# Read-only by default; only the publish job below gets write access.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-${{ github.ref }}
@@ -29,11 +30,17 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      signed: ${{ steps.signing.outputs.available }}
     defaults:
       run:
+        # Explicit bash gives -eo pipefail, so a failing command piped into tee still fails the step.
+        shell: bash
         working-directory: android
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-java@v5
         with:
@@ -58,7 +65,7 @@ jobs:
             echo "Signing secrets found: building the signed release APK."
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Android signing secrets missing::ANDROID_KEYSTORE_BASE64 and/or ANDROID_KEYSTORE_PASSWORD are not set. Building an UNSIGNED debug APK only; nothing is published to the ${RELEASE_TAG} release."
+            echo "::warning title=Android signing secrets missing::ANDROID_KEYSTORE_BASE64 and/or ANDROID_KEYSTORE_PASSWORD are not set. Building a debug-signed test APK only (it cannot be updated to the release APK without uninstalling first); nothing is published to the ${RELEASE_TAG} release."
           fi
 
       # ---------- no secrets: debug build only ----------
@@ -70,9 +77,9 @@ jobs:
 
       - name: Upload debug APK
         if: steps.signing.outputs.available != 'true'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
-          name: debug-apk-unsigned-release-pending
+          name: debug-apk-test-only
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -111,25 +118,42 @@ jobs:
 
       - name: Upload signed APK
         if: steps.signing.outputs.available == 'true'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: millionaire-apk
           path: ${{ runner.temp }}/millionaire.apk
           if-no-files-found: error
           retention-days: 30
 
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+  publish:
+    # Separate job so the write-scoped token never reaches Gradle or the build's third-party actions.
+    needs: build
+    if: needs.build.outputs.signed == 'true' && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: millionaire-apk
+          path: ${{ runner.temp }}/apk
+
       - name: Publish to the android-latest release
-        if: steps.signing.outputs.available == 'true' && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          APK="$RUNNER_TEMP/apk/$APK_NAME"
+          test -f "$APK" || { echo "::error::Signed APK artifact missing"; ls -R "$RUNNER_TEMP/apk" || true; exit 1; }
           gh release delete "$RELEASE_TAG" --yes --cleanup-tag || true
-          gh release create "$RELEASE_TAG" "$RUNNER_TEMP/$APK_NAME" \
+          gh release create "$RELEASE_TAG" "$APK" \
             --target "$GITHUB_SHA" \
             --title "Android app (latest build)" \
             --notes "Signed TWA build 1.0.${{ github.run_number }} from ${GITHUB_SHA::7}. Stable download: https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/${APK_NAME}" \
             --latest=false
-
-      - name: Remove keystore
-        if: always()
-        run: rm -f "$RUNNER_TEMP/release.jks"

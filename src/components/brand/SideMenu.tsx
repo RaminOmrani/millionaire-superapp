@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { ArrowUpLeft, Bell, Download, Home, Info, LayoutGrid, LifeBuoy, Mail, Menu, MessageSquareText, Phone, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HoldingLogoClient } from "@/components/brand/HoldingLogoClient";
+import { clearStoredPrompt } from "@/components/brand/InstallPrompt";
 import { SocialLinks } from "@/components/brand/SocialLinks";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { holding } from "@/content/holding";
@@ -42,6 +43,7 @@ export function SideMenu({ className }: { className?: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const panel = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const seenAt = useNewsSeenAt();
   const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
 
@@ -71,24 +73,34 @@ export function SideMenu({ className }: { className?: string }) {
     const body = document.body;
     const prev = body.style.getPropertyValue("overflow");
     body.style.setProperty("overflow", "hidden");
-    panel.current?.querySelector<HTMLElement>("a,button")?.focus();
+    const panelEl = panel.current;
+    const triggerEl = trigger.current;
+    panelEl?.querySelector<HTMLElement>("a,button")?.focus();
     return () => {
       document.removeEventListener("keydown", onKey);
       body.style.setProperty("overflow", prev);
+      // The closed drawer is aria-hidden: never leave focus inside it (link, install, Escape, backdrop).
+      if (panelEl?.contains(document.activeElement)) triggerEl?.focus({ preventScroll: true });
     };
   }, [open, latest, close]);
 
   async function install() {
     const w = window as unknown as { __installPrompt?: Event & { prompt: () => Promise<void> } };
-    if (w.__installPrompt) {
-      await w.__installPrompt.prompt();
-      w.__installPrompt = undefined;
-      window.dispatchEvent(new Event("install-prompt-change"));
-    } else {
-      // No native prompt (iPhone, other browsers, already dismissed): the install page explains every route.
-      close();
-      router.push("/install");
+    const p = w.__installPrompt;
+    if (p) {
+      let shown = true;
+      try {
+        await p.prompt();
+      } catch {
+        shown = false; // already used elsewhere
+      } finally {
+        clearStoredPrompt();
+      }
+      if (shown) return;
     }
+    // No (usable) native prompt (iPhone, other browsers, already used): the install page explains every route.
+    close();
+    router.push("/install");
   }
 
   const drawer = (
@@ -212,6 +224,7 @@ export function SideMenu({ className }: { className?: string }) {
   return (
     <>
       <button
+        ref={trigger}
         type="button"
         onClick={() => setOpen(true)}
         aria-label={unread ? "منو (خبر تازه)" : "منو"}

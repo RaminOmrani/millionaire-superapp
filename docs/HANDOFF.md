@@ -91,7 +91,7 @@ Two faces from the same code:
 | data | Docker volume `app-data` → `/app/data/app.db` (SQLite, WAL) + `/app/data/uploads/banners/*` + `/app/data/downloads/millionaire.apk` (re-downloadable, not backed up) |
 | update | on the VPS: `cd ~/millionaire-superapp && git pull && bash deploy/update.sh` (backs up first, rebuilds, prints HTTP status) |
 | backup | `deploy/backup.sh` → `~/superapp-backups/` (keeps 14), pipes `deploy/sqlite-backup.cjs` into `node -` inside the container (standalone output keeps `better-sqlite3` only under `node_modules/.pnpm/`, so a bare `require` fails — fixed 2026-11-12; before that no backup had ever succeeded). Cron line is in the script header; **not yet installed** (ROADMAP §4) |
-| Android APK | CI publishes `millionaire.apk` to GitHub Release `android-latest`; `deploy/update.sh` then runs `deploy/fetch-apk.sh` (non-fatal), which downloads it, checks the `PK` magic and size, and copies it into the volume at `/app/data/downloads/millionaire.apk` (owner `nextjs:nodejs`). Served by the app at `/download/android`. Run it alone with `bash deploy/fetch-apk.sh`; a missing release prints a message and exits 0 |
+| Android APK | CI publishes `millionaire.apk` to GitHub Release `android-latest`; `deploy/update.sh` then runs `deploy/fetch-apk.sh` (non-fatal), which downloads it (curl exit status must be 0, `-R` keeps the release date), checks the `PK` magic, size and zip structure, skips the swap when the sha256 matches the served file, and copies it into the volume at `/app/data/downloads/millionaire.apk` (owner `nextjs:nodejs`). Served by the app at `/download/android`. Run it alone with `bash deploy/fetch-apk.sh`; a missing release prints a message and exits 0 |
 | Android signing | release keystore (PKCS12, alias `millionaire`) **lives only with Ramin + in GitHub Actions secrets** `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` — never in the repo or on the VPS. **Losing it = the installed/store app can never be updated** (a new key means a new app). Its public SHA-256 is in `src/content/android.ts` and `/.well-known/assetlinks.json` |
 | deploy key | an SSH key exists at `~/.ssh/superapp` on the VPS, intended for when the repo goes private again |
 | bundled Caddy | `docker-compose.yml` + `Caddyfile` are only for a clean host with free 80/443 — not used in prod |
@@ -130,10 +130,12 @@ data.md ──(hand transcription)──▶ src/content/products.ts, holding.ts 
   `/about`, `/install` (APK / Chrome / iPhone install guide + QR `public/install-qr.svg`), `/offline`, branded 404. `src/app/admin/` — dashboard (requests), `products`, `banners`,
   `stats`, `settings`, `login`, `requests/[id]`; server actions in `actions.ts`, `banner-actions.ts`.
 - `src/app/api/` — `admin/export` (CSV), `news` (titled live banners for the side menu, `no-store`).
-  `src/app/media/banners/[file]` serves uploads; `src/app/download/android` streams the APK (GET/HEAD, 404 when
-  absent); `src/app/.well-known/assetlinks.json` (Digital Asset Links). `sitemap.ts`, `robots.ts`, `manifest.ts`.
+  `src/app/media/banners/[file]` serves uploads; `src/app/download/android` streams the APK (GET/HEAD, single byte
+  Range → 206 so downloads resume, one open handle for headers + body, 404 when absent); `src/app/.well-known/assetlinks.json` (Digital Asset Links). `sitemap.ts`, `robots.ts`, `manifest.ts`.
 - `android/` + `.github/workflows/android.yml` — the Trusted Web Activity wrapper and its signed build (`com.softmiliac.app`,
-  start URL `https://app.softmiliac.com/?app=1&source=twa`).
+  start URL `https://app.softmiliac.com/?app=1&source=twa`; App Links open the tapped URL, so the boot script also
+  treats `document.referrer` `android-app://com.softmiliac.app` as app mode). Without signing secrets CI uploads
+  `debug-apk-test-only` (debug key; uninstall before installing the release APK); only the `publish` job has `contents: write`.
 - `src/components/brand/` — Launcher (search + icon grid), BannerCarousel, AppTabBar, SideMenu,
   HeaderShell/SiteHeader/SiteFooter, HoldingLogo, ServiceIcon, SocialLinks, InstallPrompt (stores Chrome's deferred
   prompt on `window.__installPrompt`), ChromeInstall (uses it on `/install`),

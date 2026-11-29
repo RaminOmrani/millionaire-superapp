@@ -17,3 +17,6 @@ data/uploads/
 data/downloads/
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.apk

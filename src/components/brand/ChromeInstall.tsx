@@ -2,6 +2,7 @@
 
 import { Download, EllipsisVertical, Globe, SquarePlus } from "lucide-react";
 import { useSyncExternalStore } from "react";
+import { clearStoredPrompt } from "@/components/brand/InstallPrompt";
 
 interface DeferredPrompt extends Event {
   prompt: () => Promise<void>;
@@ -36,13 +37,16 @@ export function ChromeInstall() {
   const available = useSyncExternalStore(subscribe, hasPrompt, () => false);
 
   async function install() {
-    const w = window as InstallWindow;
-    const p = w.__installPrompt;
+    const p = (window as InstallWindow).__installPrompt;
     if (!p) return;
-    await p.prompt();
-    await p.userChoice.catch(() => undefined);
-    w.__installPrompt = undefined;
-    window.dispatchEvent(new Event(CHANGE));
+    try {
+      await p.prompt();
+      await p.userChoice.catch(() => undefined);
+    } catch {
+      /* already used: clearing below switches this block to the manual steps */
+    } finally {
+      clearStoredPrompt();
+    }
   }
 
   return (
