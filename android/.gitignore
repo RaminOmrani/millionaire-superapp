@@ -1,0 +1,21 @@
+# Gradle / Android build outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+*.apk
+*.aab
+*.idsig
+local.properties
+.idea/
+*.iml
+.cxx/
+.externalNativeBuild/
+
+# Signing material never goes into the (public) repo
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties

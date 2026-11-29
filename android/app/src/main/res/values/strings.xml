@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Same as the PWA short_name; full name: هلدینگ میلیونر -->
+    <string name="app_name">میلیونر</string>
+    <string name="launch_url" translatable="false">https://app.softmiliac.com/?app=1&amp;source=twa</string>
+    <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://app.softmiliac.com\"}}]</string>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- androidbrowserhelper stores the splash image here before sharing it with the browser. -->
+    <files-path name="twa_splash" path="twa_splash/" />
+</paths>
